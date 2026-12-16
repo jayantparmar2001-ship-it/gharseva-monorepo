@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   View, Text, StyleSheet, SafeAreaView, TouchableOpacity,
-  TextInput, KeyboardAvoidingView, Platform, ScrollView, Modal
+  TextInput, KeyboardAvoidingView, Platform, ScrollView, Modal, ActivityIndicator
 } from 'react-native';
 import { useApp, COLORS, SPACING, RADIUS } from '@gharseva/shared';
 
@@ -13,6 +13,7 @@ export default function LoginScreen() {
   const [showPassword, setShowPassword] = useState(false);
   const [isRegisteringProvider, setIsRegisteringProvider] = useState(false);
   const [loading, setLoading] = useState(false);
+  const submittingRef = useRef(false);
 
   const [successModalVisible, setSuccessModalVisible] = useState(false);
   const [successModalMsg, setSuccessModalMsg] = useState('');
@@ -27,34 +28,46 @@ export default function LoginScreen() {
   };
 
   const handleProviderRegister = async () => {
+    if (submittingRef.current) return;
     if (!email || !email.includes('@') || !name.trim()) {
       showCustomAlert('Invalid Inputs', 'Please enter a valid name and email address', '⚠️');
       return;
     }
+    submittingRef.current = true;
     setLoading(true);
-    const result = await registerPendingProvider(name.trim(), email.trim());
-    setLoading(false);
-    if (result.success) {
-      showCustomAlert(
-        'Request Submitted',
-        'Registration request submitted! Once approved by admin, you will receive an email with your temporary password and login details.',
-        '✉️'
-      );
-      setIsRegisteringProvider(false);
-      setEmail('');
-      setName('');
-    } else {
-      showCustomAlert('Error', result.error || 'Failed to submit registration request.', '❌');
+    try {
+      const result = await registerPendingProvider(name.trim(), email.trim());
+      if (result.success) {
+        showCustomAlert(
+          'Request Submitted',
+          'Registration request submitted! Once approved by admin, you will receive an email with your temporary password and login details.',
+          '✉️'
+        );
+        setIsRegisteringProvider(false);
+        setEmail('');
+        setName('');
+      } else {
+        showCustomAlert('Error', result.error || 'Failed to submit registration request.', '❌');
+      }
+    } finally {
+      setLoading(false);
+      submittingRef.current = false;
     }
   };
 
   const handleLogin = async () => {
+    if (submittingRef.current) return;
     if (!email.trim() || !password) return;
+    submittingRef.current = true;
     setLoading(true);
-    const result = await providerLogin(email.trim(), password);
-    setLoading(false);
-    if (!result.success) {
-      showCustomAlert('Login Failed', result.error || 'Failed to log in as provider', '❌');
+    try {
+      const result = await providerLogin(email.trim(), password);
+      if (!result.success) {
+        showCustomAlert('Login Failed', result.error || 'Failed to log in as provider', '❌');
+      }
+    } finally {
+      setLoading(false);
+      submittingRef.current = false;
     }
   };
 
@@ -114,7 +127,10 @@ export default function LoginScreen() {
                   onPress={handleProviderRegister}
                   disabled={!email || !email.includes('@') || !name.trim() || loading}
                 >
-                  <Text style={styles.btnText}>{loading ? 'Submitting…' : 'Register'}</Text>
+                  <Text style={styles.btnText}>
+                    {loading ? 'Submitting…' : 'Register'}
+                  </Text>
+                  {loading && <ActivityIndicator size="small" color="#fff" style={{ marginLeft: 8 }} />}
                 </TouchableOpacity>
 
                 <TouchableOpacity
@@ -164,7 +180,10 @@ export default function LoginScreen() {
                   onPress={handleLogin}
                   disabled={!email.trim() || !password || loading}
                 >
-                  <Text style={styles.btnText}>{loading ? 'Logging in…' : 'Continue →'}</Text>
+                  <Text style={styles.btnText}>
+                    {loading ? 'Logging in…' : 'Continue →'}
+                  </Text>
+                  {loading && <ActivityIndicator size="small" color="#fff" style={{ marginLeft: 8 }} />}
                 </TouchableOpacity>
 
                 <TouchableOpacity
@@ -250,6 +269,8 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: COLORS.primary + '20',
   },
   btn: {
+    flexDirection: 'row',
+    justifyContent: 'center',
     backgroundColor: COLORS.primary, borderRadius: RADIUS.md,
     padding: SPACING.md + 2, alignItems: 'center',
     shadowColor: COLORS.primary, shadowOffset: { width: 0, height: 6 },

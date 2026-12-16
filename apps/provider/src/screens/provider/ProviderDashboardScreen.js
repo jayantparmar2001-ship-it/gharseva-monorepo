@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View, Text, StyleSheet, SafeAreaView, FlatList, Switch,
-  TouchableOpacity, Platform, ScrollView, TextInput, Alert, Modal
+  TouchableOpacity, Platform, ScrollView, TextInput, Alert, Modal, ActivityIndicator
 } from 'react-native';
 import { useApp, COLORS, SPACING, RADIUS, webSocketService } from '@gharseva/shared';
 import JobAlertModal from '../../components/JobAlertModal';
@@ -37,6 +37,10 @@ export default function ProviderDashboardScreen({ navigation }) {
 
   const [isUpdating, setIsUpdating] = useState(false);
   const [isAccepting, setIsAccepting] = useState(false);
+  const [isStartingJob, setIsStartingJob] = useState(false);
+  const [completingJobId, setCompletingJobId] = useState(null);
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [incomingJob, setIncomingJob] = useState(null);
   const [alertModalVisible, setAlertModalVisible] = useState(false);
   const [declinedJobs, setDeclinedJobs] = useState({});
@@ -175,26 +179,35 @@ export default function ProviderDashboardScreen({ navigation }) {
     };
   }, [activeStreamingBookingId, currentUser?.id]);
 
-  const isAcceptingRef = React.useRef(false);
+  const isAcceptingRef = useRef(false);
+  const isUpdatingRef = useRef(false);
+  const isStartingRef = useRef(false);
+  const completingJobRef = useRef(null);
+  const isSavingProfileRef = useRef(false);
+  const isLoggingOutRef = useRef(false);
 
   const handleAcceptJob = async () => {
     if (isAcceptingRef.current || !incomingJob) return;
     isAcceptingRef.current = true;
     setIsAccepting(true);
-    setAlertModalVisible(false);
-    
-    const result = await acceptBooking(incomingJob.id, currentUser.id);
-    if (result.success) {
-      showAlert("Job Accepted", "New job accepted! Verify user details in Assigned Jobs.");
-    } else {
-      showAlert("Error", result.error);
+
+    try {
+      const result = await acceptBooking(incomingJob.id, currentUser.id);
+      setAlertModalVisible(false);
+      setIncomingJob(null);
+      if (result.success) {
+        showAlert("Job Accepted", "New job accepted! Verify user details in Assigned Jobs.");
+      } else {
+        showAlert("Error", result.error);
+      }
+    } finally {
+      setIsAccepting(false);
+      isAcceptingRef.current = false;
     }
-    setIncomingJob(null);
-    setIsAccepting(false);
-    isAcceptingRef.current = false;
   };
 
   const handleDeclineJob = () => {
+    if (isAcceptingRef.current) return;
     if (incomingJob) {
       setDeclinedJobs(prev => ({ ...prev, [incomingJob.id]: Date.now() }));
     }
@@ -203,63 +216,108 @@ export default function ProviderDashboardScreen({ navigation }) {
   };
 
   const toggleStatus = async () => {
+    if (isUpdatingRef.current || !currentUser?.id) return;
+    isUpdatingRef.current = true;
     setIsUpdating(true);
-    const newStatus = !currentUser.isAvailable;
-    const result = await updateProviderStatus(currentUser.id, newStatus);
-    setIsUpdating(false);
-    if (!result.success) {
-      showAlert("Error", result.error);
+    try {
+      const newStatus = !currentUser.isAvailable;
+      const result = await updateProviderStatus(currentUser.id, newStatus);
+      if (!result.success) {
+        showAlert("Error", result.error);
+      }
+    } finally {
+      setIsUpdating(false);
+      isUpdatingRef.current = false;
     }
   };
 
   const handleOpenOtpModal = (jobId) => {
+    if (isStartingRef.current || completingJobRef.current) return;
     setOtpJobId(jobId);
     setStartOtpCode('');
     setOtpModalVisible(true);
   };
 
   const handleStartJob = async () => {
+    if (isStartingRef.current) return;
     if (startOtpCode.trim().length !== 4) {
       showAlert("Invalid Code", "Please enter the 4-digit code from the customer.");
       return;
     }
-    setOtpModalVisible(false);
-    const result = await startBooking(otpJobId, currentUser.id, startOtpCode.trim());
-    if (result.success) {
-      showAlert("Success", "Job started successfully!");
-    } else {
-      showAlert("Error", result.error);
+    isStartingRef.current = true;
+    setIsStartingJob(true);
+    try {
+      const result = await startBooking(otpJobId, currentUser.id, startOtpCode.trim());
+      if (result.success) {
+        setOtpModalVisible(false);
+        setOtpJobId(null);
+        setStartOtpCode('');
+        showAlert("Success", "Job started successfully!");
+      } else {
+        showAlert("Error", result.error);
+      }
+    } finally {
+      setIsStartingJob(false);
+      isStartingRef.current = false;
     }
   };
 
   const handleCompleteJob = async (jobId) => {
-    const result = await completeBooking(jobId, currentUser.id);
-    if (result.success) {
-      showAlert("Success", "Job completed successfully!");
-    } else {
-      showAlert("Error", result.error);
+    if (completingJobRef.current === jobId || completingJobRef.current) return;
+    completingJobRef.current = jobId;
+    setCompletingJobId(jobId);
+    try {
+      const result = await completeBooking(jobId, currentUser.id);
+      if (result.success) {
+        showAlert("Success", "Job completed successfully!");
+      } else {
+        showAlert("Error", result.error);
+      }
+    } finally {
+      completingJobRef.current = null;
+      setCompletingJobId(null);
     }
   };
 
   const handleSaveProfile = async () => {
+    if (isSavingProfileRef.current) return;
     if (!editName.trim() || !editPhone.trim()) {
       showAlert("Error", "Name and phone number are required.");
       return;
     }
-    const profilePayload = {
-      name: editName.trim(),
-      phone: editPhone.trim(),
-      skills: selectedSkills.join(','),
-    };
-    if (editPassword.trim()) {
-      profilePayload.password = editPassword.trim();
+    isSavingProfileRef.current = true;
+    setIsSavingProfile(true);
+    try {
+      const profilePayload = {
+        name: editName.trim(),
+        phone: editPhone.trim(),
+        skills: selectedSkills.join(','),
+      };
+      if (editPassword.trim()) {
+        profilePayload.password = editPassword.trim();
+      }
+      const result = await updateProviderProfile(currentUser.id, profilePayload);
+      if (result.success) {
+        showAlert("Success", "Profile updated successfully!");
+        setEditPassword('');
+      } else {
+        showAlert("Error", result.error);
+      }
+    } finally {
+      setIsSavingProfile(false);
+      isSavingProfileRef.current = false;
     }
-    const result = await updateProviderProfile(currentUser.id, profilePayload);
-    if (result.success) {
-      showAlert("Success", "Profile updated successfully!");
-      setEditPassword('');
-    } else {
-      showAlert("Error", result.error);
+  };
+
+  const handleLogout = async () => {
+    if (isLoggingOutRef.current) return;
+    isLoggingOutRef.current = true;
+    setIsLoggingOut(true);
+    try {
+      await logout();
+    } finally {
+      setIsLoggingOut(false);
+      isLoggingOutRef.current = false;
     }
   };
 
@@ -302,13 +360,32 @@ export default function ProviderDashboardScreen({ navigation }) {
 
         {/* Render contextual action buttons based on job status */}
         {item.status === 'active' && (
-          <TouchableOpacity style={styles.actionBtn} onPress={() => handleOpenOtpModal(item.id)}>
+          <TouchableOpacity
+            style={[styles.actionBtn, (isStartingJob && otpJobId === item.id) && styles.btnDisabled]}
+            onPress={() => handleOpenOtpModal(item.id)}
+            disabled={isStartingJob && otpJobId === item.id}
+          >
             <Text style={styles.actionBtnText}>🔑 Start Job (Enter OTP)</Text>
           </TouchableOpacity>
         )}
         {item.status === 'in_progress' && (
-          <TouchableOpacity style={[styles.actionBtn, { backgroundColor: COLORS.success }]} onPress={() => handleCompleteJob(item.id)}>
-            <Text style={styles.actionBtnText}>✅ Complete Job</Text>
+          <TouchableOpacity
+            style={[
+              styles.actionBtn,
+              { backgroundColor: COLORS.success },
+              completingJobId === item.id && styles.btnDisabled,
+            ]}
+            onPress={() => handleCompleteJob(item.id)}
+            disabled={completingJobId === item.id}
+          >
+            {completingJobId === item.id ? (
+              <View style={styles.btnLoadingRow}>
+                <ActivityIndicator size="small" color="#fff" />
+                <Text style={styles.actionBtnText}>Completing...</Text>
+              </View>
+            ) : (
+              <Text style={styles.actionBtnText}>✅ Complete Job</Text>
+            )}
           </TouchableOpacity>
         )}
       </View>
@@ -323,8 +400,16 @@ export default function ProviderDashboardScreen({ navigation }) {
           <Text style={styles.greeting}>GharSeva Pro Hub</Text>
           <Text style={styles.proName}>Welcome, {currentUser?.name || 'Provider'}</Text>
         </View>
-        <TouchableOpacity onPress={logout} style={styles.logoutBtn}>
-          <Text style={styles.logoutText}>Logout</Text>
+        <TouchableOpacity
+          onPress={handleLogout}
+          style={[styles.logoutBtn, isLoggingOut && styles.btnDisabled]}
+          disabled={isLoggingOut}
+        >
+          {isLoggingOut ? (
+            <ActivityIndicator size="small" color={COLORS.danger} />
+          ) : (
+            <Text style={styles.logoutText}>Logout</Text>
+          )}
         </TouchableOpacity>
       </View>
 
@@ -342,13 +427,16 @@ export default function ProviderDashboardScreen({ navigation }) {
               {currentUser?.isAvailable ? 'You are visible for customer requests.' : 'Toggle to receive new jobs.'}
             </Text>
           </View>
-          <Switch
-            value={Boolean(currentUser?.isAvailable)}
-            onValueChange={toggleStatus}
-            disabled={isUpdating}
-            trackColor={{ false: COLORS.border, true: COLORS.success }}
-            thumbColor="#fff"
-          />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            {isUpdating && <ActivityIndicator size="small" color={COLORS.primary} />}
+            <Switch
+              value={Boolean(currentUser?.isAvailable)}
+              onValueChange={toggleStatus}
+              disabled={isUpdating}
+              trackColor={{ false: COLORS.border, true: COLORS.success }}
+              thumbColor="#fff"
+            />
+          </View>
         </View>
 
         {/* Custom Segmented Tabs */}
@@ -480,8 +568,19 @@ export default function ProviderDashboardScreen({ navigation }) {
                 })}
               </View>
 
-              <TouchableOpacity style={styles.saveBtn} onPress={handleSaveProfile}>
-                <Text style={styles.saveBtnText}>Save Profile Updates</Text>
+              <TouchableOpacity
+                style={[styles.saveBtn, isSavingProfile && styles.btnDisabled]}
+                onPress={handleSaveProfile}
+                disabled={isSavingProfile}
+              >
+                {isSavingProfile ? (
+                  <View style={styles.btnLoadingRow}>
+                    <ActivityIndicator size="small" color="#fff" />
+                    <Text style={styles.saveBtnText}>Saving...</Text>
+                  </View>
+                ) : (
+                  <Text style={styles.saveBtnText}>Save Profile Updates</Text>
+                )}
               </TouchableOpacity>
             </View>
           )}
@@ -494,6 +593,7 @@ export default function ProviderDashboardScreen({ navigation }) {
         booking={incomingJob}
         onAccept={handleAcceptJob}
         onDecline={handleDeclineJob}
+        loading={isAccepting}
       />
 
       {/* Start Job OTP verification code overlay modal */}
@@ -501,7 +601,9 @@ export default function ProviderDashboardScreen({ navigation }) {
         visible={otpModalVisible}
         transparent={true}
         animationType="fade"
-        onRequestClose={() => setOtpModalVisible(false)}
+        onRequestClose={() => {
+          if (!isStartingJob) setOtpModalVisible(false);
+        }}
       >
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
@@ -518,14 +620,30 @@ export default function ProviderDashboardScreen({ navigation }) {
               placeholderTextColor={COLORS.textMuted}
               keyboardType="number-pad"
               maxLength={4}
+              editable={!isStartingJob}
               autoFocus
             />
             <View style={styles.modalBtnRow}>
-              <TouchableOpacity style={[styles.modalBtn, styles.modalBtnCancel]} onPress={() => setOtpModalVisible(false)}>
+              <TouchableOpacity
+                style={[styles.modalBtn, styles.modalBtnCancel, isStartingJob && styles.btnDisabled]}
+                onPress={() => setOtpModalVisible(false)}
+                disabled={isStartingJob}
+              >
                 <Text style={styles.modalBtnTextCancel}>Cancel</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={[styles.modalBtn, styles.modalBtnSubmit]} onPress={handleStartJob}>
-                <Text style={styles.modalBtnTextSubmit}>Start Job</Text>
+              <TouchableOpacity
+                style={[styles.modalBtn, styles.modalBtnSubmit, isStartingJob && styles.btnDisabled]}
+                onPress={handleStartJob}
+                disabled={isStartingJob}
+              >
+                {isStartingJob ? (
+                  <View style={styles.btnLoadingRow}>
+                    <ActivityIndicator size="small" color="#fff" />
+                    <Text style={styles.modalBtnTextSubmit}>Starting...</Text>
+                  </View>
+                ) : (
+                  <Text style={styles.modalBtnTextSubmit}>Start Job</Text>
+                )}
               </TouchableOpacity>
             </View>
           </View>
@@ -615,6 +733,8 @@ const styles = StyleSheet.create({
     padding: 12, alignItems: 'center', marginTop: SPACING.md
   },
   actionBtnText: { color: '#fff', fontSize: 14, fontWeight: '700' },
+  btnDisabled: { opacity: 0.65 },
+  btnLoadingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
 
   emptyState: { alignItems: 'center', justifyContent: 'center', paddingVertical: 60 },
   emptyIcon: { fontSize: 50, marginBottom: 12 },
