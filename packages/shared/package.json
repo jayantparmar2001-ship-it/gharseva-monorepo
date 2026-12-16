@@ -1,0 +1,14 @@
+{
+  "name": "@gharseva/shared",
+  "version": "1.0.0",
+  "private": true,
+  "main": "index.js",
+  "peerDependencies": {
+    "@react-native-async-storage/async-storage": "*",
+    "@stomp/stompjs": "*",
+    "react": "*",
+    "react-native": "*",
+    "sockjs-client": "*",
+    "text-encoding": "*"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "name": "gharseva-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "start:customer": "npm --workspace=@gharseva/customer run start",
+    "start:provider": "npm --workspace=@gharseva/provider run start",
+    "start:admin": "npm --workspace=@gharseva/admin run start",
+    "web:customer": "npm --workspace=@gharseva/customer run web",
+    "web:provider": "npm --workspace=@gharseva/provider run web",
+    "web:admin": "npm --workspace=@gharseva/admin run web",
+    "build:customer": "npm --workspace=@gharseva/customer run build:web",
+    "build:provider": "npm --workspace=@gharseva/provider run build:web",
+    "build:admin": "npm --workspace=@gharseva/admin run build:web",
+    "build:all": "npm run build:customer && npm run build:provider && npm run build:admin"
+  }
+}

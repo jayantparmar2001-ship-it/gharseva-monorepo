@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: gharseva-customer
+    runtime: docker
+    dockerfilePath: ./apps/customer/Dockerfile
+    dockerContext: .
+    plan: free
+    autoDeploy: true
+
+  - type: web
+    name: gharseva-provider
+    runtime: docker
+    dockerfilePath: ./apps/provider/Dockerfile
+    dockerContext: .
+    plan: free
+    autoDeploy: true
+
+  - type: web
+    name: gharseva-admin
+    runtime: docker
+    dockerfilePath: ./apps/admin/Dockerfile
+    dockerContext: .
+    plan: free
+    autoDeploy: true
