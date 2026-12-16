@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, Component } from 'react';
 import {
   View, Text, StyleSheet, SafeAreaView, ScrollView,
-  TouchableOpacity, Image, Animated, Easing, Platform, TextInput,
+  TouchableOpacity, Image, Animated, Easing, Platform,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path, Circle, Rect } from 'react-native-svg';
@@ -109,7 +109,6 @@ function OfferTicker() {
 
 function HomeScreenContent({ navigation }) {
   const { currentUser, addresses, getUpcomingBookings, categories, isCategoriesLoading } = useApp();
-  const [searchQuery, setSearchQuery] = useState('');
   const upcoming = getUpcomingBookings();
   const popularServices = categories ? categories.filter(c => c.popular) : [];
   const allServices = categories || [];
@@ -117,26 +116,6 @@ function HomeScreenContent({ navigation }) {
   const primaryAddress = addresses?.[0]
     ? [addresses[0].houseNo, addresses[0].building, addresses[0].landmark].filter(Boolean).join(', ')
     : currentUser?.address;
-
-  const trimmedQuery = searchQuery.trim().toLowerCase();
-  const matchingCategories = trimmedQuery
-    ? allServices.filter(
-        (cat) =>
-          cat.name?.toLowerCase().includes(trimmedQuery) ||
-          cat.description?.toLowerCase().includes(trimmedQuery)
-      )
-    : [];
-  const matchingServices = trimmedQuery
-    ? allServices.flatMap((cat) =>
-        (cat.services || [])
-          .filter(
-            (srv) =>
-              srv.name?.toLowerCase().includes(trimmedQuery) ||
-              srv.desc?.toLowerCase().includes(trimmedQuery)
-          )
-          .map((srv) => ({ category: cat, service: srv }))
-      )
-    : [];
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -171,92 +150,12 @@ function HomeScreenContent({ navigation }) {
             </TouchableOpacity>
           </View>
         </View>
-
-        {/* Search Bar */}
-        <View style={styles.searchWrap}>
-          <Svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <Circle cx="11" cy="11" r="7"/>
-            <Path d="m21 21-4.3-4.3"/>
-          </Svg>
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search 'AC service', 'deep cleaning'…"
-            placeholderTextColor="#64748b"
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-            returnKeyType="search"
-            autoCapitalize="none"
-          />
-          {searchQuery.length > 0 && (
-            <TouchableOpacity onPress={() => setSearchQuery('')} style={styles.clearSearchBtn}>
-              <Text style={styles.clearSearchText}>✕</Text>
-            </TouchableOpacity>
-          )}
-        </View>
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
         
         <OfferTicker />
 
-        {trimmedQuery ? (
-          <View style={styles.pad}>
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Search Results</Text>
-              <TouchableOpacity onPress={() => setSearchQuery('')}>
-                <Text style={styles.seeAll}>Clear</Text>
-              </TouchableOpacity>
-            </View>
-
-            {matchingServices.length === 0 && matchingCategories.length === 0 ? (
-              <View style={styles.emptySearchBox}>
-                <Text style={{ fontSize: 32, marginBottom: 8 }}>🔍</Text>
-                <Text style={styles.emptySearchTitle}>No matching services</Text>
-                <Text style={styles.emptySearchSub}>Try searching for cleaning, plumbing, electrical, or AC repair.</Text>
-              </View>
-            ) : (
-              <>
-                {matchingServices.map(({ category, service }) => (
-                  <TouchableOpacity
-                    key={`${category.id}-${service.id}`}
-                    style={styles.searchResultCard}
-                    onPress={() => navigation.navigate('BookingFlow', { category, service })}
-                  >
-                    <View style={styles.searchResultIcon}>
-                      <Text style={{ fontSize: 20 }}>{category.icon || '🔧'}</Text>
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.itemTitle}>{service.name}</Text>
-                      <Text style={styles.itemSub} numberOfLines={1}>
-                        {category.name} · ₹{service.price}{service.unit === 'hr' ? '/hr' : ''}
-                      </Text>
-                    </View>
-                    <Text style={styles.searchResultCta}>Book →</Text>
-                  </TouchableOpacity>
-                ))}
-
-                {matchingCategories.map((category) => (
-                  <TouchableOpacity
-                    key={`cat-${category.id}`}
-                    style={styles.searchResultCard}
-                    onPress={() => navigation.navigate('ServiceOptions', { categoryId: category.id })}
-                  >
-                    <View style={styles.searchResultIcon}>
-                      <Text style={{ fontSize: 20 }}>{category.icon || '🛠️'}</Text>
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.itemTitle}>{category.name}</Text>
-                      <Text style={styles.itemSub} numberOfLines={1}>
-                        Category · {(category.services || []).length} services
-                      </Text>
-                    </View>
-                    <Text style={styles.searchResultCta}>View →</Text>
-                  </TouchableOpacity>
-                ))}
-              </>
-            )}
-          </View>
-        ) : (
         <View style={styles.pad}>
           {/* Hero Banner */}
           <View style={styles.hero}>
@@ -270,9 +169,6 @@ function HomeScreenContent({ navigation }) {
             </View>
             <Text style={styles.heroTitle}>GharSeva{'\n'}Experts</Text>
             <Text style={styles.heroSub}>Top-rated professionals for all your home needs.</Text>
-            <TouchableOpacity style={styles.heroBtn} onPress={() => navigation.navigate('Categories')}>
-              <Text style={styles.heroBtnText}>Book Now</Text>
-            </TouchableOpacity>
             <View style={{position: 'absolute', bottom: -10, right: -10}}>
               <Svg width="80" height="80" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.2)" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round">
                 <Path d="m15 12 5.5 5.5a2.1 2.1 0 0 1-3 3L12 15"/><Path d="m9 12 1.5-1.5"/><Path d="M3 21l3-3"/><Path d="m14 6-3.5 3.5-3-3L11 3l3 3Z"/>
@@ -389,7 +285,6 @@ function HomeScreenContent({ navigation }) {
           )}
 
         </View>
-        )}
       </ScrollView>
     </SafeAreaView>
   );
@@ -417,7 +312,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 16,
   },
   locationBtn: {
     flexDirection: 'row',
@@ -473,73 +367,6 @@ const styles = StyleSheet.create({
     borderRadius: 3,
     borderWidth: 1,
     borderColor: '#f1f5f9',
-  },
-  searchWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#f8fafc',
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    gap: 8,
-  },
-  searchInput: {
-    fontSize: 13,
-    color: '#0f172a',
-    flex: 1,
-    padding: 0,
-  },
-  clearSearchBtn: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-  },
-  clearSearchText: {
-    fontSize: 13,
-    color: '#64748b',
-    fontWeight: '700',
-  },
-  emptySearchBox: {
-    backgroundColor: '#fff',
-    borderRadius: 16,
-    padding: 28,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#f1f5f9',
-  },
-  emptySearchTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#0f172a',
-    marginBottom: 4,
-  },
-  emptySearchSub: {
-    fontSize: 13,
-    color: '#64748b',
-    textAlign: 'center',
-  },
-  searchResultCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#fff',
-    borderRadius: 14,
-    padding: 12,
-    marginBottom: 10,
-    borderWidth: 1,
-    borderColor: '#f1f5f9',
-    gap: 12,
-  },
-  searchResultIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
-    backgroundColor: '#fff1f2',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  searchResultCta: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#e11d48',
   },
   marquee: {
     backgroundColor: '#fff1f2',
@@ -614,21 +441,8 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#ffe4e6',
     marginTop: 8,
-    marginBottom: 20,
     width: '80%',
     lineHeight: 18,
-  },
-  heroBtn: {
-    backgroundColor: '#fff',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 10,
-    alignSelf: 'flex-start',
-  },
-  heroBtnText: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: '#e11d48',
   },
   section: {
     marginBottom: 28,
