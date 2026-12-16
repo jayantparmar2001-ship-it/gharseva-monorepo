@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, Component } from 'react';
 import {
   View, Text, StyleSheet, SafeAreaView, ScrollView,
-  TouchableOpacity, Image, Animated, Easing, Platform,
+  TouchableOpacity, Image, Animated, Easing, Platform, TextInput,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path, Circle, Rect } from 'react-native-svg';
@@ -108,11 +108,35 @@ function OfferTicker() {
 }
 
 function HomeScreenContent({ navigation }) {
-  const { currentUser, getUpcomingBookings, categories, isCategoriesLoading } = useApp();
+  const { currentUser, addresses, getUpcomingBookings, categories, isCategoriesLoading } = useApp();
+  const [searchQuery, setSearchQuery] = useState('');
   const upcoming = getUpcomingBookings();
   const popularServices = categories ? categories.filter(c => c.popular) : [];
-  const otherServices = categories ? categories.filter(c => !c.popular) : [];
   const allServices = categories || [];
+
+  const primaryAddress = addresses?.[0]
+    ? [addresses[0].houseNo, addresses[0].building, addresses[0].landmark].filter(Boolean).join(', ')
+    : currentUser?.address;
+
+  const trimmedQuery = searchQuery.trim().toLowerCase();
+  const matchingCategories = trimmedQuery
+    ? allServices.filter(
+        (cat) =>
+          cat.name?.toLowerCase().includes(trimmedQuery) ||
+          cat.description?.toLowerCase().includes(trimmedQuery)
+      )
+    : [];
+  const matchingServices = trimmedQuery
+    ? allServices.flatMap((cat) =>
+        (cat.services || [])
+          .filter(
+            (srv) =>
+              srv.name?.toLowerCase().includes(trimmedQuery) ||
+              srv.desc?.toLowerCase().includes(trimmedQuery)
+          )
+          .map((srv) => ({ category: cat, service: srv }))
+      )
+    : [];
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -120,7 +144,7 @@ function HomeScreenContent({ navigation }) {
       {/* Topbar */}
       <View style={styles.homeTopbar}>
         <View style={styles.homeToprow}>
-          <TouchableOpacity style={styles.locationBtn}>
+          <TouchableOpacity style={styles.locationBtn} onPress={() => navigation.navigate('SavedAddresses')}>
             <View style={styles.iconCircle}>
               <Svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#e11d48" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <Path d="M12 22s7-7.58 7-12A7 7 0 0 0 5 10c0 4.42 7 12 7 12Z"/>
@@ -130,17 +154,17 @@ function HomeScreenContent({ navigation }) {
             <View style={styles.locationText}>
               <Text style={styles.locationLabel}>DELIVER TO</Text>
               <Text style={styles.locationValue} numberOfLines={1}>
-                {currentUser?.address || 'Set your address'}
+                {primaryAddress || 'Set your address'}
               </Text>
             </View>
           </TouchableOpacity>
           <View style={styles.topActions}>
-            <TouchableOpacity style={styles.bellBtn} onPress={() => {}}>
+            <TouchableOpacity style={styles.bellBtn} onPress={() => navigation.navigate('Bookings')}>
               <Svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <Path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>
                 <Path d="M13.7 21a2 2 0 0 1-3.4 0"/>
               </Svg>
-              <View style={styles.bellDot} />
+              {upcoming && upcoming.length > 0 && <View style={styles.bellDot} />}
             </TouchableOpacity>
             <TouchableOpacity onPress={() => navigation.navigate('Profile')}>
               <InitialsAvatar name={currentUser?.name} color={currentUser?.avatarColor} size={32} url={currentUser?.profilePicUrl} />
@@ -149,19 +173,90 @@ function HomeScreenContent({ navigation }) {
         </View>
 
         {/* Search Bar */}
-        <TouchableOpacity style={styles.searchWrap} onPress={() => {}}>
+        <View style={styles.searchWrap}>
           <Svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <Circle cx="11" cy="11" r="7"/>
             <Path d="m21 21-4.3-4.3"/>
           </Svg>
-          <Text style={styles.searchInput}>Search 'AC service', 'deep cleaning'…</Text>
-        </TouchableOpacity>
+          <TextInput
+            style={styles.searchInput}
+            placeholder="Search 'AC service', 'deep cleaning'…"
+            placeholderTextColor="#64748b"
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            returnKeyType="search"
+            autoCapitalize="none"
+          />
+          {searchQuery.length > 0 && (
+            <TouchableOpacity onPress={() => setSearchQuery('')} style={styles.clearSearchBtn}>
+              <Text style={styles.clearSearchText}>✕</Text>
+            </TouchableOpacity>
+          )}
+        </View>
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
         
         <OfferTicker />
 
+        {trimmedQuery ? (
+          <View style={styles.pad}>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>Search Results</Text>
+              <TouchableOpacity onPress={() => setSearchQuery('')}>
+                <Text style={styles.seeAll}>Clear</Text>
+              </TouchableOpacity>
+            </View>
+
+            {matchingServices.length === 0 && matchingCategories.length === 0 ? (
+              <View style={styles.emptySearchBox}>
+                <Text style={{ fontSize: 32, marginBottom: 8 }}>🔍</Text>
+                <Text style={styles.emptySearchTitle}>No matching services</Text>
+                <Text style={styles.emptySearchSub}>Try searching for cleaning, plumbing, electrical, or AC repair.</Text>
+              </View>
+            ) : (
+              <>
+                {matchingServices.map(({ category, service }) => (
+                  <TouchableOpacity
+                    key={`${category.id}-${service.id}`}
+                    style={styles.searchResultCard}
+                    onPress={() => navigation.navigate('BookingFlow', { category, service })}
+                  >
+                    <View style={styles.searchResultIcon}>
+                      <Text style={{ fontSize: 20 }}>{category.icon || '🔧'}</Text>
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.itemTitle}>{service.name}</Text>
+                      <Text style={styles.itemSub} numberOfLines={1}>
+                        {category.name} · ₹{service.price}{service.unit === 'hr' ? '/hr' : ''}
+                      </Text>
+                    </View>
+                    <Text style={styles.searchResultCta}>Book →</Text>
+                  </TouchableOpacity>
+                ))}
+
+                {matchingCategories.map((category) => (
+                  <TouchableOpacity
+                    key={`cat-${category.id}`}
+                    style={styles.searchResultCard}
+                    onPress={() => navigation.navigate('ServiceOptions', { categoryId: category.id })}
+                  >
+                    <View style={styles.searchResultIcon}>
+                      <Text style={{ fontSize: 20 }}>{category.icon || '🛠️'}</Text>
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.itemTitle}>{category.name}</Text>
+                      <Text style={styles.itemSub} numberOfLines={1}>
+                        Category · {(category.services || []).length} services
+                      </Text>
+                    </View>
+                    <Text style={styles.searchResultCta}>View →</Text>
+                  </TouchableOpacity>
+                ))}
+              </>
+            )}
+          </View>
+        ) : (
         <View style={styles.pad}>
           {/* Hero Banner */}
           <View style={styles.hero}>
@@ -175,7 +270,7 @@ function HomeScreenContent({ navigation }) {
             </View>
             <Text style={styles.heroTitle}>GharSeva{'\n'}Experts</Text>
             <Text style={styles.heroSub}>Top-rated professionals for all your home needs.</Text>
-            <TouchableOpacity style={styles.heroBtn}>
+            <TouchableOpacity style={styles.heroBtn} onPress={() => navigation.navigate('Categories')}>
               <Text style={styles.heroBtnText}>Book Now</Text>
             </TouchableOpacity>
             <View style={{position: 'absolute', bottom: -10, right: -10}}>
@@ -294,6 +389,7 @@ function HomeScreenContent({ navigation }) {
           )}
 
         </View>
+        )}
       </ScrollView>
     </SafeAreaView>
   );
@@ -389,8 +485,61 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     fontSize: 13,
-    color: '#64748b',
+    color: '#0f172a',
     flex: 1,
+    padding: 0,
+  },
+  clearSearchBtn: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  clearSearchText: {
+    fontSize: 13,
+    color: '#64748b',
+    fontWeight: '700',
+  },
+  emptySearchBox: {
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    padding: 28,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#f1f5f9',
+  },
+  emptySearchTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#0f172a',
+    marginBottom: 4,
+  },
+  emptySearchSub: {
+    fontSize: 13,
+    color: '#64748b',
+    textAlign: 'center',
+  },
+  searchResultCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: '#f1f5f9',
+    gap: 12,
+  },
+  searchResultIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    backgroundColor: '#fff1f2',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  searchResultCta: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#e11d48',
   },
   marquee: {
     backgroundColor: '#fff1f2',
