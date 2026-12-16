@@ -1,7 +1,7 @@
 import React, { useState, useRef } from 'react';
 import {
   View, Text, StyleSheet, SafeAreaView, ScrollView,
-  TouchableOpacity, Alert, Platform, Modal, Image, TextInput, Share,
+  TouchableOpacity, Platform, Modal, Image, TextInput, Share,
   KeyboardAvoidingView
 } from 'react-native';
 import { useApp, COLORS, SPACING, RADIUS, SHADOW, showAlert } from '@gharseva/shared';
@@ -26,7 +26,7 @@ function Avatar({ name, color, size = 72, url }) {
 }
 
 export default function ProfileScreen({ navigation }) {
-  const { currentUser, logout, updateProfilePic, updateCustomerProfile, walletBalance } = useApp();
+  const { currentUser, bookings, addresses, logout, updateProfilePic, updateCustomerProfile, walletBalance } = useApp();
 
   // Modals Visibility State
   const [editModalVisible, setEditModalVisible] = useState(false);
@@ -72,7 +72,7 @@ export default function ProfileScreen({ navigation }) {
 
   const handleSubmitEmail = () => {
     if (!emailForm.subject.trim() || !emailForm.body.trim()) {
-      Alert.alert("Required Fields", "Please fill in both subject and description.");
+      showAlert("Required Fields", "Please fill in both subject and description.");
       return;
     }
     setContactView('email_success');
@@ -129,9 +129,9 @@ export default function ProfileScreen({ navigation }) {
 
     if (res.success) {
       setEditModalVisible(false);
-      Alert.alert('Success', 'Profile updated successfully!');
+      showAlert('Success', 'Profile updated successfully!');
     } else {
-      Alert.alert('Error', res.error || 'Failed to update profile');
+      showAlert('Error', res.error || 'Failed to update profile');
     }
   };
 
@@ -146,7 +146,7 @@ export default function ProfileScreen({ navigation }) {
         const file = e.target.files[0];
         if (file) {
           const res = await updateProfilePic(file);
-          if (!res.success) Alert.alert("Error", res.error || "Failed to upload image");
+          if (!res.success) showAlert("Error", res.error || "Failed to upload image");
         }
       };
       input.click();
@@ -156,7 +156,7 @@ export default function ProfileScreen({ navigation }) {
         if (source === 'camera') {
           const { status } = await ImagePicker.requestCameraPermissionsAsync();
           if (status !== 'granted') {
-            Alert.alert('Permission Denied', 'Camera access is required to take photos.');
+            showAlert('Permission Denied', 'Camera access is required to take photos.');
             return;
           }
           result = await ImagePicker.launchCameraAsync({
@@ -168,7 +168,7 @@ export default function ProfileScreen({ navigation }) {
         } else {
           const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
           if (status !== 'granted') {
-            Alert.alert('Permission Denied', 'Gallery access is required to select photos.');
+            showAlert('Permission Denied', 'Gallery access is required to select photos.');
             return;
           }
           result = await ImagePicker.launchImageLibraryAsync({
@@ -187,11 +187,11 @@ export default function ProfileScreen({ navigation }) {
 
           const fileToUpload = { uri: localUri, name: filename, type };
           const res = await updateProfilePic(fileToUpload);
-          if (!res.success) Alert.alert("Error", res.error || "Failed to upload image");
+          if (!res.success) showAlert("Error", res.error || "Failed to upload image");
         }
       } catch (error) {
         console.error("Image picker error:", error);
-        Alert.alert("Error", "An error occurred while picking image.");
+        showAlert("Error", "An error occurred while picking image.");
       }
     }
   };
@@ -209,7 +209,7 @@ export default function ProfileScreen({ navigation }) {
   const handleDeleteAccount = () => {
     setDeleteModalVisible(false);
     logout();
-    Alert.alert('Account Deleted', 'Your account has been deleted successfully.');
+    showAlert('Account Deleted', 'Your account has been deleted successfully.');
   };
 
   return (
@@ -263,7 +263,7 @@ export default function ProfileScreen({ navigation }) {
             <Svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10b981" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <Path d="M21 12V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-1"/><Path d="M20 12h-3a2 2 0 0 0 0 4h3v-4Z"/>
             </Svg>
-            <Text style={[styles.statValue, { color: '#059669' }]}>₹{walletBalance.toFixed(0)}</Text>
+            <Text style={[styles.statValue, { color: '#059669' }]}>₹{(walletBalance || 0).toFixed(0)}</Text>
             <Text style={styles.statLabel}>GharSeva Money</Text>
           </TouchableOpacity>
         </View>
@@ -297,8 +297,12 @@ export default function ProfileScreen({ navigation }) {
               </Svg>
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.labelSmallInner}>HOME</Text>
-              <Text style={styles.addrText}>{currentUser?.address || 'No address saved'}</Text>
+              <Text style={styles.labelSmallInner}>{addresses?.[0]?.label ? String(addresses[0].label).toUpperCase() : 'HOME'}</Text>
+              <Text style={styles.addrText}>
+                {addresses?.[0]
+                  ? [addresses[0].houseNo, addresses[0].building, addresses[0].landmark].filter(Boolean).join(', ')
+                  : (currentUser?.address || 'No address saved')}
+              </Text>
             </View>
             <Text style={styles.sectionLink}>Edit</Text>
           </TouchableOpacity>

@@ -85,7 +85,7 @@ export default function BookingFlowScreen({ route, navigation }) {
       }
     } catch (err) {
       setLoading(false);
-      Alert.alert('Error', 'Failed to create booking. Please contact support.');
+      showAlert('Error', 'Failed to create booking. Please contact support.');
     }
   };
 

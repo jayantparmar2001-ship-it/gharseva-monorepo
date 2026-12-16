@@ -130,7 +130,7 @@ export default function OTPVerificationScreen({ route, navigation }) {
                 onChangeText={(text) => handleOtpChange(text, index)}
                 onKeyPress={(e) => handleKeyPress(e, index)}
                 keyboardType="number-pad"
-                maxLength={1}
+                maxLength={6}
                 selectTextOnFocus
               />
             ))}
